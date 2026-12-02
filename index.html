@@ -525,31 +525,10 @@ function paredes(pts,h0,h1,cor,detalhe){
     .sort((p,q)=>p.y-q.y).forEach(({a,b,i})=>{
       const f=[alto(a,h0),alto(b,h0),alto(b,h1),alto(a,h1)];
       poligono(f,cor);poligono(f,proj(b).x>proj(a).x?'#00000012':'#00000045');
-      if(detalhe&&escala()>.9)detalhe(a,b,i);
+      if(detalhe&&escala()>.9&&!arrastando)detalhe(a,b,i);
     });
 }
-function janelas(h,n){return(a,b)=>{
-  for(let andar=1;andar<h-2;andar+=3.2)for(let j=0;j<n;j++)naFace(a,b,(j+.25)/n,(j+.75)/n,andar,andar+1.8,'#4f86b5');
-};}
 function laje(pts,h,cor){poligono(pts.map(p=>alto(p,h)),cor);}
-function casa(b){
-  const{x,y,c,l,a,alt,parede,telha}=b,pts=ret(x,y,c,l,a);
-  sombra(x,y,c*.65);
-  paredes(pts,0,alt,parede,(p,q,i)=>{
-    if(i===2){naFace(p,q,.42,.6,0,2.4,'#6b4226');naFace(p,q,.12,.3,1.2,2.5,'#4f86b5');naFace(p,q,.7,.88,1.2,2.5,'#4f86b5');}
-    else naFace(p,q,.3,.7,1.2,2.5,'#4f86b5');
-  });
-  const ux=Math.cos(a),uy=Math.sin(a),topo=alt+l*.32;
-  const c1={x:x-ux*c/2,y:y-uy*c/2},c2={x:x+ux*c/2,y:y+uy*c/2};
-  const faces=[
-    {q:[pts[0],pts[1]],c:[c2,c1],cor:telha,luz:'#ffffff18'},
-    {q:[pts[2],pts[3]],c:[c1,c2],cor:telha,luz:'#00000030'},
-    {q:[pts[1],pts[2]],c:[c2],cor:parede,luz:'#00000020'},
-    {q:[pts[3],pts[0]],c:[c1],cor:parede,luz:'#00000035'}];
-  for(const f of faces){f.v=f.q.map(p=>alto(p,alt)).concat(f.c.map(p=>alto(p,topo)));f.y=(proj(f.q[0]).y+proj(f.q[1]).y)/2;}
-  faces.sort((p,q)=>p.y-q.y).forEach(f=>{poligono(f.v,f.cor);poligono(f.v,f.luz);});
-}
-function bloco(b){paredes(b.pts,0,b.alt,b.cor,janelas(b.alt,3));laje(b.pts,b.alt,b.cor);laje(b.pts,b.alt,'#ffffff30');}
 function arvore(t){
   const k=escala(),p=proj(t);
   sombra(t.x,t.y,t.r);
@@ -581,28 +560,167 @@ function extra(o){
   else{caixa3(0,0,22,14,0,10,'#e8eef5');caixa3(0,0,22.5,14.5,6,7.5,'#1d4e89');caixa3(-6,0,4,3,10,11.5,'#d62828');caixa3(-2,0,4,3,10,11.5,'#1d6fd1');}
   return true;
 }
-function obra(o){
-  if(extra(o))return;
-  const{x,y,t}=o,base=(dx,dy,c,l,h,cor,det)=>{const q=ret(x+dx,y+dy,c,l,0);paredes(q,0,h,cor,det);laje(q,h,cor);laje(q,h,'#ffffff30');};
-  poligono(ret(x,y,30,30,0).map(proj),t==='alimentos'?'#b89b5e':'#c9c6bb');
-  if(t==='moradia'){base(-6,-3,10,10,17,'#e8b27d',janelas(17,3));base(7,4,10,10,12,'#d98c6a',janelas(12,3));}
-  else if(t==='saude'){
-    base(0,0,24,16,14,'#f4f4f4',janelas(14,5));base(0,0,10,10,17,'#ffffff');
-    laje(ret(x,y,7,2.2,0),17.2,'#d62828');laje(ret(x,y,2.2,7,0),17.2,'#d62828');
-  }else if(t==='educacao'){
-    casa({x,y,c:24,l:13,a:0,alt:9,parede:'#f2d58a',telha:'#b7472a'});
-    const p=proj({x:x-12,y:y+11}),k=escala();
-    g.fillStyle='#555';g.fillRect(p.x,p.y-14*k,Math.max(1,.5*k),14*k);g.fillStyle='#2e8b57';g.fillRect(p.x,p.y-14*k,6*k,4*k);
-  }else if(t==='bens'){
-    base(-3,2,20,16,9,'#a9aaae',janelas(9,4));
-    for(const dx of[8,13]){base(dx,-8,3.5,3.5,22,'#b5654a');const p=alto({x:x+dx,y:y-8},24),k=escala();
-      for(let i=0;i<3;i++){g.beginPath();g.arc(p.x+i*3*k,p.y-i*4*k,(2+i)*k,0,7);g.fillStyle='#ffffff99';g.fill();}}
-  }else if(t==='energia'){
-    base(-7,-6,9,9,8,'#6f9fd0',janelas(8,2));base(7,-7,6,6,17,'#d8dde3');
-    for(let i=0;i<3;i++)for(let j=0;j<2;j++){const q=ret(x-8+i*8,y+4+j*6,6,4,0);poligono(q.map((p,n)=>alto(p,n<2?3:1)),'#1f3b73');}
+const semente=(x,y)=>Math.abs(Math.round(x*13+y*7));
+const centroY=(a,b)=>(proj(a).y+proj(b).y)/2;
+// volume com sombreado, para prédios e veículos
+function volume(pts,h0,h1,cor,detalhe,topo){paredes(pts,h0,h1,cor,detalhe);laje(pts,h1,topo||cor);laje(pts,h1,'#ffffff22');}
+function traco(a,b,cor,larg){g.strokeStyle=cor;g.lineWidth=Math.max(.6,larg*escala());g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke();}
+function janela(p,q,u0,u1,h0,h1){
+  if(escala()>1.8)naFace(p,q,u0-.025,u1+.025,h0-.15,h1+.15,'#fffaf0');
+  naFace(p,q,u0,u1,h0,h1,'#35698f');
+  if(escala()>2.2){naFace(p,q,u0,u0+(u1-u0)*.4,h0+(h1-h0)*.45,h1,'#9fd0e8aa');naFace(p,q,(u0+u1)/2-.008,(u0+u1)/2+.008,h0,h1,'#fffaf0');}
+}
+function telhado(pts,x,y,c,a,alt,sobe,telha,parede,quatroAguas){
+  const ux=Math.cos(a),uy=Math.sin(a),m=quatroAguas?c*.22:c/2+.4;
+  const c1={x:x-ux*m,y:y-uy*m},c2={x:x+ux*m,y:y+uy*m};
+  // beiral: o telhado avança além das paredes
+  const b=pts.map(p=>({x:x+(p.x-x)*1.09,y:y+(p.y-y)*1.12}));
+  const ponta=quatroAguas?telha:parede;
+  const faces=[
+    {q:[b[0],b[1]],t:[c2,c1],cor:telha,luz:'#ffffff20',agua:true},
+    {q:[b[2],b[3]],t:[c1,c2],cor:telha,luz:'#00000030',agua:true},
+    {q:[b[1],b[2]],t:[c2],cor:ponta,luz:'#00000018'},
+    {q:[b[3],b[0]],t:[c1],cor:ponta,luz:'#00000038'}];
+  for(const f of faces)f.y=centroY(...f.q);
+  faces.sort((p,q)=>p.y-q.y).forEach(f=>{
+    const base=f.q.map(p=>alto(p,alt)),cume=f.t.map(p=>alto(p,alt+sobe)),v=base.concat(cume);
+    poligono(v,f.cor);poligono(v,f.luz);
+    if(f.agua&&escala()>2.4&&!arrastando){ // fileiras de telhas
+      for(let i=1;i<4;i++){const u=i/4,mix=(p,q)=>({x:p.x+(q.x-p.x)*u,y:p.y+(q.y-p.y)*u});traco(mix(base[0],cume[1]),mix(base[1],cume[0]),'#00000030',.18);}
+    }
+    if(!arrastando)traco(base[0],base[1],'#00000050',.25);
+  });
+  traco(alto(c1,alt+sobe),alto(c2,alt+sobe),'#ffffff66',.35);
+}
+function casa(b){
+  const{x,y,c,l,a,parede,telha}=b,n=semente(x,y),comum=!b.loja&&!b.fabrica;
+  const sobrado=comum&&n%7===0,moderna=comum&&n%11===3;
+  const alt=b.alt+(sobrado?3:0),pts=ret(x,y,c,l,a),k=escala();
+  sombra(x,y,c*.68);
+  paredes(pts,0,alt,parede,(p,q,i)=>{
+    naFace(p,q,0,1,0,.5,'#00000035');
+    if(b.fabrica){for(const u of[.1,.4,.7])janela(p,q,u,u+.18,alt-2.4,alt-1);if(i===2)naFace(p,q,.35,.65,0,3.8,'#50555e');return;}
+    if(b.loja){
+      if(i===2){janela(p,q,.08,.42,.6,2.8);janela(p,q,.58,.92,.6,2.8);naFace(p,q,.44,.56,0,2.6,'#5a3a28');
+        for(let j=0;j<8;j++)naFace(p,q,j/8,(j+1)/8,3.1,4,j%2?'#ffffff':'#d9463b');
+        naFace(p,q,.15,.85,4.5,5.9,'#1f4e79');}
+      else for(const u of[.18,.6])janela(p,q,u,u+.22,4,5.6);
+      return;
+    }
+    for(let andar=0;andar<(sobrado?2:1);andar++){
+      const h=andar*3;
+      if(i===2&&!andar){naFace(p,q,.41,.59,0,2.5,'#5d3a22');naFace(p,q,.54,.56,1.1,1.35,'#f2c14e');janela(p,q,.1,.28,1.1,2.4);janela(p,q,.72,.9,1.1,2.4);}
+      else if(i===0||i===2)for(const u of[.14,.66])janela(p,q,u,u+.2,h+1.1,h+2.4);
+      else janela(p,q,.34,.66,h+1.1,h+2.4);
+    }
+    if(sobrado)naFace(p,q,0,1,3.25,3.5,'#ffffffaa');
+  });
+  if(moderna){
+    laje(pts,alt,'#d8d4cc');
+    volume(ret(x,y,c+.3,l+.3,a),alt,alt+.5,parede,null,'#bdb8ae');
+    volume(ret(x-c*.18,y,2.6,2.6,a),alt+.5,alt+2.2,'#3d8fc4');
   }else{
-    for(let i=0;i<6;i++)poligono(ret(x+1+i*2.4,y+2,1.4,22,0).map(proj),'#5f9e3d');
-    casa({x:x-8,y:y-5,c:11,l:10,a:Math.PI/2,alt:6,parede:'#c8433a',telha:'#eeeeee'});
+    telhado(pts,x,y,c,a,alt,b.fabrica?l*.16:l*.34,telha,parede,comum&&n%3===1);
+    if(comum&&n%4===0&&k>1.4){const q={x:x+Math.cos(a)*c*.22,y:y+Math.sin(a)*c*.22};volume(ret(q.x,q.y,1.2,1.2,a),alt+1,alt+l*.34+1.4,'#a5543c');}
+    if(b.fabrica){const q={x:x-Math.cos(a)*c*.28,y:y-Math.sin(a)*c*.28};volume(ret(q.x,q.y,2,2,a),alt,alt+9,'#b5654a');volume(ret(q.x,q.y,2.3,2.3,a),alt+8,alt+9,'#eeeeee');}
+  }
+}
+function janelas(h,n){return(a,b)=>{
+  naFace(a,b,0,1,0,.7,'#00000030');
+  for(let andar=1;andar<h-2;andar+=3.2){
+    for(let j=0;j<n;j++)janela(a,b,(j+.22)/n,(j+.78)/n,andar+.2,andar+1.9);
+    naFace(a,b,0,1,andar+2.5,andar+2.75,'#00000022');
+  }
+};}
+function cobertura(x,y,c,l,h,cor){
+  volume(ret(x,y,c+.6,l+.6,0),h,h+.7,cor,null,'#b9b6ae');
+  volume(ret(x-c*.2,y-l*.15,Math.min(3.4,c*.3),Math.min(3.4,l*.3),0),h+.7,h+2.6,'#3d8fc4');
+  if(c>12)volume(ret(x+c*.22,y+l*.1,3,2,0),h+.7,h+1.6,'#d5d8dc');
+}
+function bloco(b){
+  const xs=b.pts.reduce((s,p)=>s+p.x,0)/b.pts.length,ys=b.pts.reduce((s,p)=>s+p.y,0)/b.pts.length;
+  sombra(xs,ys,7);
+  volume(b.pts,0,b.alt,b.cor,janelas(b.alt,3),'#b9b6ae');
+  volume(ret(xs,ys,3,3,0),b.alt,b.alt+1.8,'#3d8fc4');
+}
+const RODA='#16181c';
+function veiculo(c,p){
+  const a=Math.atan2(p.uy,p.ux),k=escala();
+  const em=(f,s)=>({x:p.x+p.ux*f-p.uy*s,y:p.y+p.uy*f+p.ux*s});
+  // contorno arredondado: comprimento, largura, deslocamento para a frente
+  const forma=(comp,larg,d=0)=>{const m=comp/2,n=larg/2,r=Math.min(.8,n*.6);return[[-m+r,-n],[m-r,-n],[m,-n+r],[m,n-r],[m-r,n],[-m+r,n],[-m,n-r],[-m,-n+r]].map(([f,s])=>em(f+d,s));};
+  const[comp,larg]=c.tipo==='moto'?[3.2,.8]:c.tipo==='onibus'?[11.5,3.4]:c.tipo==='caminhao'?[10,3.4]:[6.4,3.1];
+  poligono(forma(comp+.6,larg+.5).map(q=>proj({x:q.x+.6,y:q.y+.6})),'#00000038');
+  const rodas=(c.tipo==='moto'?[[1.3,0],[-1.3,0]]:[[comp*.32,larg/2],[comp*.32,-larg/2],[-comp*.32,larg/2],[-comp*.32,-larg/2]]).map(([f,s])=>em(f,s)).sort((m,n)=>proj(m).y-proj(n).y);
+  const roda=q=>{const v=alto(q,.65);g.beginPath();g.ellipse(v.x,v.y,.8*k,.7*k,0,0,7);g.fillStyle=RODA;g.fill();if(k>2.2){g.beginPath();g.arc(v.x,v.y,.3*k,0,7);g.fillStyle='#b8bec6';g.fill();}};
+  const meio=Math.ceil(rodas.length/2);
+  rodas.slice(0,meio).forEach(roda);
+  const farois=h=>{for(const s of[-larg*.28,larg*.28]){for(const[f,cor]of[[comp/2,'#fff3a6'],[-comp/2,'#e0342b']]){const v=alto(em(f,s),h);g.beginPath();g.arc(v.x,v.y,.28*k,0,7);g.fillStyle=cor;g.fill();}}};
+  if(c.tipo==='moto'){
+    volume(forma(2.4,.8),.8,1.5,c.cor);rodas.slice(meio).forEach(roda);
+    const v=alto(p,1.5);g.fillStyle='#28313f';g.fillRect(v.x-.5*k,v.y-1.5*k,k,1.5*k);g.beginPath();g.arc(v.x,v.y-2*k,.7*k,0,7);g.fillStyle=c.cor;g.fill();
+    return;
+  }
+  if(c.tipo==='onibus'){
+    volume(forma(comp,larg),.7,1.8,'#f2b705');
+    volume(forma(comp-.1,larg-.05),1.8,3.2,'#2f4d68');
+    volume(forma(comp,larg),3.2,3.9,'#f2b705',null,'#fbd34d');
+  }else if(c.tipo==='caminhao'){
+    const carga=()=>volume(forma(6.4,3.3,-1.7),1,4,'#e9ecef');
+    const cabine=()=>{volume(forma(2.9,3.2,3.4),.7,2,c.cor);volume(forma(2.6,3,3.3),2,3,'#2f4d68');volume(forma(2.7,3.1,3.3),3,3.4,c.cor);};
+    (proj(em(3,0)).y>proj(em(-2,0)).y?[carga,cabine]:[cabine,carga]).forEach(f=>f());
+  }else{
+    volume(forma(comp,larg),.55,1.7,c.cor);
+    volume(forma(3.4,larg-.35,-.5),1.7,2.65,'#2f4d68',null,'#8fc3df');
+    volume(forma(2.4,larg-.45,-.7),2.65,2.95,c.cor);
+  }
+  rodas.slice(meio).forEach(roda);
+  if(k>1.5)farois(1.25);
+}
+function obra(o){
+  if(extra(o)){detalharObra(o);return;}
+  const{x,y,t}=o,k=escala();
+  const base=(dx,dy,c,l,h,cor,det)=>volume(ret(x+dx,y+dy,c,l,0),0,h,cor,det);
+  const chao=cor=>poligono(ret(x,y,30,30,0).map(proj),cor);
+  chao(t==='alimentos'?'#b89b5e':'#d3cfc4');
+  if(t==='moradia'){
+    const predio=(dx,dy,h,cor)=>{base(dx,dy,10,10,h,cor,(p,q)=>{janelas(h,3)(p,q);for(let a=4.2;a<h-3;a+=3.2){naFace(p,q,.08,.92,a-.2,a+.1,'#ffffff');naFace(p,q,.08,.92,a+.1,a+.8,'#ffffff55');}});cobertura(x+dx,y+dy,10,10,h,cor);};
+    predio(-6,-5,18,'#e8b27d');arvore({x:x+9,y:y-8,r:3});predio(6,5,13,'#d98c6a');arvore({x:x-9,y:y+9,r:3});
+  }else if(t==='saude'){
+    base(0,0,24,15,13,'#f4f4f4',janelas(13,5));cobertura(x-6,y,10,12,13,'#f4f4f4');
+    base(5,0,10,10,16,'#ffffff',janelas(16,2));
+    laje(ret(x+5,y,8,8,0),16.2,'#4b6b82');
+    for(const[dx,dy,c,l]of[[-1.8,0,1.2,5.5],[1.8,0,1.2,5.5],[0,0,2.6,1.2]])laje(ret(x+5+dx,y+dy,c,l,0),16.3,'#ffffff');
+    const v=alto({x:x-3,y:y+7.6},9);g.fillStyle='#d62828';g.fillRect(v.x-.8*k,v.y-2.5*k,1.6*k,5*k);g.fillRect(v.x-2.5*k,v.y-.8*k,5*k,1.6*k);
+  }else if(t==='educacao'){
+    poligono(ret(x,y+9,22,9,0).map(proj),'#3f8f62');poligono(ret(x,y+9,.5,9,0).map(proj),'#ffffff');
+    base(0,-4,24,11,8,'#f2d58a',janelas(8,7));
+    telhado(ret(x,y-4,24,11,0),x,y-4,24,0,8,3.5,'#b7472a','#f2d58a',true);
+    base(0,2,5,2,6,'#ffffff',(p,q)=>naFace(p,q,.25,.75,0,3.5,'#5d3a22'));
+    const p={x:x-13,y:y+10};traco(proj(p),alto(p,15),'#555',.5);const v=alto(p,15);poligono([v,{x:v.x+7*k,y:v.y+1.5*k},{x:v.x,y:v.y+3.5*k}],'#2e8b57');
+  }else if(t==='bens'){
+    base(-3,3,21,15,8,'#a9aaae',(p,q)=>{for(const u of[.08,.32,.56,.8])janela(p,q,u,u+.13,4.5,6.5);naFace(p,q,.4,.6,0,3.6,'#50555e');});
+    for(let i=0;i<4;i++){const q=ret(x-10.5+i*5.2,y+3,5,15,0);volume(q,8,8.4,'#6c7077');poligono([alto(q[0],8.4),alto(q[3],8.4),alto(q[2],11),alto(q[1],11)],'#8d939b');}
+    for(const dx of[7,12]){base(dx,-9,3.4,3.4,21,'#b5654a');base(dx,-9,3.8,3.8,2,'#8a4a36');volume(ret(x+dx,y-9,3.8,3.8,0),19,21,'#eeeeee');
+      const p=alto({x:x+dx,y:y-9},23);for(let i=0;i<4;i++){g.beginPath();g.arc(p.x+i*2.6*k,p.y-i*3.5*k,(1.8+i*.8)*k,0,7);g.fillStyle=`rgba(255,255,255,${.75-i*.15})`;g.fill();}}
+  }else if(t==='energia'){
+    base(-7,-6,10,9,8,'#6f9fd0',janelas(8,2));cobertura(x-7,y-6,10,9,8,'#6f9fd0');
+    for(const[r,h0,h1]of[[8,0,5],[6.4,5,10],[5.4,10,14],[6.2,14,17]])volume(ret(x+7,y-6,r,r,.4),h0,h1,'#d8dde3');
+    for(let i=0;i<3;i++)for(let j=0;j<2;j++){const q=ret(x-8+i*8,y+5+j*6,6,4,0);poligono(q.map((p,n)=>alto(p,n<2?3:1)),'#1f3b73');traco(alto(q[0],3),alto(q[1],3),'#8fb8e8',.3);}
+  }else{
+    for(let i=0;i<6;i++){poligono(ret(x+1+i*2.4,y+2,1.5,22,0).map(proj),'#4f8a35');if(k>1.6)for(let j=-9;j<=9;j+=3){const v=alto({x:x+1+i*2.4,y:y+2+j},.8);g.beginPath();g.arc(v.x,v.y,.7*k,0,7);g.fillStyle='#86c34a';g.fill();}}
+    casa({x:x-8,y:y-6,c:11,l:10,a:Math.PI/2,alt:6,parede:'#c8433a',telha:'#e9e4da',loja:true});
+  }
+}
+// acabamentos das construções de serviço
+function detalharObra(o){
+  const{x,y,t}=o,k=escala();
+  if(t==='bombeiros'||t==='delegacia'){
+    const h=t==='bombeiros'?9:10;
+    for(const dx of[-7,-1.5,4])janela({x:x-11,y:y+(t==='delegacia'?7.3:3.5)},{x:x+11,y:y+(t==='delegacia'?7.3:3.5)},(dx+11)/22,(dx+14)/22,t==='delegacia'?1:6.8,t==='delegacia'?3.5:8.2);
+    veiculo({tipo:t==='bombeiros'?'caminhao':'carro',cor:t==='bombeiros'?'#d62828':'#1d4e89'},{x:x-3,y:y+12,ux:1,uy:0});
+  }else if(t==='parque'){
+    for(const[dx,dy,cor]of[[-7,4,'#e85d75'],[-5,5,'#f2c14e'],[5,4,'#ffffff'],[7,5,'#e85d75']]){const v=alto({x:x+dx,y:y+dy},.5);g.beginPath();g.arc(v.x,v.y,.9*k,0,7);g.fillStyle=cor;g.fill();}
   }
 }
 function pintarFundo(w,h,r){
@@ -642,14 +760,7 @@ function pintar(){
   const fator=Math.min(1,E.pop/8000);
   const moveis=[];
   for(const c of carros.slice(0,numVeiculos())){const p=posicao(c,2.1);if(visivel(p))moveis.push({y:proj(p).y,f:()=>{
-    const a=Math.atan2(p.uy,p.ux);
-    if(c.tipo!=='carro'){
-      const[comp,larg,h]=c.tipo==='moto'?[3,1,1.6]:c.tipo==='onibus'?[11,3.4,3.8]:[9,3.4,3.2];
-      const q=ret(p.x,p.y,comp,larg,a);paredes(q,.5,h,c.tipo==='onibus'?'#f2b705':c.cor);laje(q,h,c.tipo==='caminhao'?'#dddddd':c.cor);return;
-    }
-    poligono(ret(p.x+.6,p.y+.6,6.4,3.4,a).map(proj),'#00000040');
-    const q=ret(p.x,p.y,6,3,a);paredes(q,.5,1.8,c.cor);laje(q,1.8,c.cor);
-    const t=ret(p.x-p.ux*.5,p.y-p.uy*.5,3,2.6,a);paredes(t,1.8,3,'#bfe3f5');laje(t,3,c.cor);
+    veiculo(c,p);
   }});}
   for(const m of gente.slice(0,Math.round(80+140*fator))){const p=posicao(m,m.lado*5);if(visivel(p))moveis.push({y:proj(p).y,f:()=>{
     const q=proj(p),passo=Math.sin(m.u*60)*.5*k;
@@ -720,15 +831,15 @@ function construir(sx,sy){
   $('status').textContent=t.nome+' construído(a)';verificarMetas();avisar(`${t.icone} Nova obra: ${t.nome}`);salvar();painel();desenhar();
 }
 
-let toque=null;
+let toque=null,arrastando=false;
 tela.onpointerdown=e=>{toque={x:e.clientX,y:e.clientY,andou:0};tela.setPointerCapture(e.pointerId);};
 tela.onpointermove=e=>{
   if(!toque)return;
   const dx=e.clientX-toque.x,dy=e.clientY-toque.y;toque.andou+=Math.abs(dx)+Math.abs(dy);toque.x=e.clientX;toque.y=e.clientY;
-  const w=tela.clientWidth/2,h=tela.clientHeight/2;cam=desproj(w-dx,h-dy);desenhar();
+  const w=tela.clientWidth/2,h=tela.clientHeight/2;cam=desproj(w-dx,h-dy);if(toque.andou>=8)arrastando=true;desenhar();
 };
-tela.onpointerup=e=>{if(toque&&toque.andou<8&&pronto){const r=tela.getBoundingClientRect();construir(e.clientX-r.left,e.clientY-r.top);}toque=null;};
-tela.onpointercancel=()=>toque=null;
+tela.onpointerup=e=>{if(toque&&toque.andou<8&&pronto){const r=tela.getBoundingClientRect();construir(e.clientX-r.left,e.clientY-r.top);}toque=null;if(arrastando){arrastando=false;desenhar();}};
+tela.onpointercancel=()=>{toque=null;arrastando=false;desenhar();};
 const aproximar=f=>{zoom=Math.max(.4,Math.min(5,zoom*f));desenhar();};
 tela.onwheel=e=>{e.preventDefault();aproximar(e.deltaY<0?1.15:1/1.15);};
 $('mais').onclick=()=>aproximar(1.3);$('menos').onclick=()=>aproximar(1/1.3);
