@@ -2,7 +2,14 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#216e45">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OLÁ, PREFEITO">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <title>Prefeito da Cidade</title>
 <style>
 *{box-sizing:border-box}
@@ -19,6 +26,12 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;backgr
 #cartao button{display:block;width:100%;margin:8px 0;padding:10px}
 #escolha label{display:block;text-align:left;margin:6px 0}#escolha select,#escolha input{display:block;width:100%;font:inherit;padding:7px}
 #jogar{background:#216e45;color:#fff}
+.pedido{margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid #eee}.pedido i{display:block;height:5px;background:#e3e3e3;margin:4px 0}.pedido i span{display:block;height:100%;background:#2e8b57}.pedido small,.conq small{display:block;color:#555}
+.conq{padding:4px 0;border-bottom:1px solid #eee;opacity:.55}.conq.ok{opacity:1}
+#toast{position:fixed;top:14px;left:50%;transform:translate(-50%,-90px);background:#216e45;color:#fff;padding:10px 16px;border-radius:10px;z-index:30;transition:transform .3s;max-width:90vw;box-shadow:0 4px 14px #0005;font-size:14px}#toast.on{transform:translate(-50%,0)}
+.foco{outline:3px solid #ffb703;outline-offset:2px;animation:pulsa 1.2s infinite}@keyframes pulsa{50%{outline-color:#ffb70033}}
+#tutCard{position:absolute;left:10px;bottom:28px;z-index:6;width:min(330px,calc(100% - 20px));background:#fff;border:2px solid #ffb703;border-radius:12px;padding:10px 12px;box-shadow:0 6px 18px #0004}
+#tutCard[hidden]{display:none}#tutCard small{display:block;color:#666}#tutCard b{font-size:15px}#tutCard p{margin:6px 0 8px}
 .meta{margin-bottom:6px}.meta i{display:block;height:5px;background:#e3e3e3}.meta i span{display:block;height:100%;background:#2e8b57}
 .ponto{padding:5px 0;border-bottom:1px solid #eee}.ponto small{display:block;color:#555}
 #credito{position:absolute;left:4px;bottom:2px;font-size:11px;background:#fffc;padding:1px 5px}
@@ -37,7 +50,7 @@ button.ativo{background:#216e45;color:#fff}
 </style>
 </head>
 <body>
-<div id="area"><canvas id="tela"></canvas><div id="status">Carregando o mapa...</div><div id="socorro" hidden>
+<div id="area"><canvas id="tela"></canvas><div id="tutCard" hidden><small id="tutPasso"></small><b id="tutTitulo"></b><p id="tutTexto"></p><div class="linha"><button id="tutProx" class="ativo"></button><button id="tutPular">Pular tutorial</button></div></div><div id="status">Carregando o mapa...</div><div id="socorro" hidden>
 <p><button id="tentar">Tentar de novo</button></p>
 <p><b>Se continuar falhando:</b></p>
 <ol><li><a id="baixar" target="_blank" rel="noopener">Abra este link</a> e espere aparecer o texto ou baixar o arquivo.</li>
@@ -55,10 +68,13 @@ button.ativo{background:#216e45;color:#fff}
 <section><h2>Informações</h2><div id="info">Sem ferramenta escolhida, toque em uma casa, construção ou pedestre.</div></section>
 <section id="cidadaos"></section>
 <section><h2>Imposto</h2><input id="imposto" type="range" min="0" max="30" value="10"> <span id="taxa"></span></section>
+<section><h2 id="tituloPedidos">Pedidos dos moradores</h2><div id="pedidos"></div></section>
 <section><h2 id="tituloMetas">Metas</h2><div id="metas"></div></section>
+<section><details><summary id="tituloConq" style="cursor:pointer;font-weight:700"></summary><div id="conquistas"></div></details></section>
 <section><h2>Pontos turísticos</h2><div id="pontos"></div></section>
 <section><h2>Acontecimentos</h2><div id="diario"></div></section>
 </aside>
+<div id="toast"></div>
 <div id="capa">
 <svg viewBox="0 0 800 400" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
 <circle cx="640" cy="90" r="38" fill="#fff3c4"/>
@@ -71,7 +87,7 @@ button.ativo{background:#216e45;color:#fff}
 <div id="escolha"><label>Estado <select id="uf"></select></label>
 <label>Cidade <input id="cidade" list="cidades" autocomplete="off" placeholder="Digite o nome"></label><datalist id="cidades"></datalist></div>
 <div id="conta" hidden><button id="entrarGoogle">Entrar com Google</button><small id="situacao">Sem login, o progresso fica só neste navegador.</small></div>
-<button id="jogar">▶ Jogar</button><button id="zerar">Novo jogo</button>
+<button id="jogar">▶ Jogar</button><button id="zerar">Novo jogo</button><button id="verTutorial">📖 Rever tutorial</button>
 <details><summary>Mapa em arquivo</summary><p><button id="exportar">Salvar o mapa carregado</button></p><p>Abrir um mapa salvo da cidade escolhida: <input id="abrir" type="file"></p></details>
 <details><summary>Como jogar</summary><p>Escolha uma construção e toque no mapa. Mantenha as necessidades altas e o caixa positivo. Arraste para mover e use a rolagem para aproximar.</p></details></div>
 </div>
@@ -125,7 +141,7 @@ const METAS=[
  ['m8','Junte R$ 20.000',()=>E.caixa,20000,2000],
  ['m9','Todas as necessidades em 100%',todas,100,3000],
  ['m10','8.000 habitantes',()=>E.pop,8000,5000]];
-const inicial=()=>({mes:0,pop:3000,caixa:6000,bem:50,imposto:10,obras:[],metas:[],diario:[],crise:null});
+const inicial=()=>({mes:0,pop:3000,caixa:6000,bem:50,imposto:10,obras:[],metas:[],diario:[],crise:null,tutorial:0,pedidos:[],atendidos:0,conquistas:[],stats:{},proxPedido:3});
 let E=inicial(),ruas=[],predios=[],ferramenta=null,pausado=false,vel=1,giro=Math.PI/4,zoom=1.8,cam={x:0,y:0},pronto=false;
 try{const s=JSON.parse(localStorage.getItem('prefeito-'+SUFIXO));if(s&&s.obras)E=s;}catch(e){}
 
@@ -159,12 +175,14 @@ function mes(){
     const ks=Object.keys(NEC),k=ks[Math.floor(Math.random()*ks.length)];
     E.crise={k,meses:6};avisar(`⚠ Crise em ${NEC[k]}: a oferta caiu por 6 meses.`);
   }
+  if(E.pedidos.length<3&&E.mes>=E.proxPedido){gerarPedido();E.proxPedido=E.mes+3+Math.floor(Math.random()*3);}
   verificarMetas();
   salvar();painel();
 }
 function verificarMetas(){
-  E.feitas=E.feitas||[];
-  for(const[id,texto,valor,alvo,premio]of METAS)if(!E.feitas.includes(id)&&valor()>=alvo){E.feitas.push(id);E.caixa+=premio;avisar(`🏆 Meta cumprida: ${texto} (+R$ ${premio})`);}
+  normalizar();E.feitas=E.feitas||[];
+  for(const[id,texto,valor,alvo,premio]of METAS)if(!E.feitas.includes(id)&&valor()>=alvo){E.feitas.push(id);E.caixa+=premio;avisar(`🏆 Meta cumprida: ${texto} (+R$ ${premio})`);notificar(`🏆 Meta cumprida: ${texto}`);}
+  checarPedidos();checarConquistas();
 }
 function salvar(){E.salvoEm=Date.now();agendarNuvem();try{localStorage.setItem('prefeito-'+SUFIXO,JSON.stringify(E));}catch(e){}}
 
@@ -178,7 +196,7 @@ function painel(){
   $('metas').innerHTML=METAS.map(([id,texto,valor,alvo,premio])=>{const ok=feitas.includes(id),v=ok?100:Math.min(100,valor()/alvo*100);return `<div class="meta">${ok?'✅':'⬜'} ${texto} · R$ ${premio}<i><span style="width:${v}%"></span></i></div>`}).join('');
   $('diario').innerHTML=E.diario.map(t=>`<div>${t}</div>`).join('')||'<div>Nada por enquanto.</div>';
   $('imposto').value=E.imposto;$('taxa').textContent=E.imposto+'%';
-  painelPontos();
+  painelPontos();painelExtra();
   for(const b of $('extras').children)b.classList.toggle('ativo',b.dataset.t===ferramenta);
   $('cidadaos').innerHTML=`<b>🎓 Alunos:</b> ${matriculados().toLocaleString('pt-BR')} matriculados de ${estudantes().toLocaleString('pt-BR')}<br><b>🚗 Veículos:</b> ${numVeiculos()} · fluxo ${fluxo()}<br><b>Zonas ocupadas:</b> ${zonados('r')} resid. · ${zonados('c')} com. · ${zonados('i')} ind.`;
   for(const b of $('obras').children)b.classList.toggle('ativo',b.dataset.t===ferramenta);
@@ -335,7 +353,7 @@ function desenharPonto(id,{x,y}){
 const ZONAS={r:{nome:'Residencial',icone:'🟩',cor:'#2faa4a'},c:{nome:'Comercial',icone:'🟦',cor:'#2878d0'},i:{nome:'Industrial',icone:'🟨',cor:'#e0a400'}};
 const CELULA=40,CUSTO_ZONA=50;
 let verZonas=true,acidentes=[],incendios=[],selecao='';
-function normalizar(){E.zonas=E.zonas||{};E.zimoveis=E.zimoveis||[];E.demolidos=E.demolidos||[];}
+function normalizar(){if(E.tutorial===undefined)E.tutorial=((E.mes||0)>0||(E.obras||[]).length)?'feito':0;E.pedidos=E.pedidos||[];E.conquistas=E.conquistas||[];E.atendidos=E.atendidos||0;E.stats=E.stats||{};if(E.proxPedido==null)E.proxPedido=(E.mes||0)+3;E.zonas=E.zonas||{};E.zimoveis=E.zimoveis||[];E.demolidos=E.demolidos||[];}
 const pertoRua=(x,y,d)=>ruas.some(r=>r.pts.some((a,i)=>r.pts[i+1]&&distSeg(x,y,a,r.pts[i+1])<d));
 const demolido=b=>E.demolidos.some(d=>Math.abs(d[0]-b.x)<1&&Math.abs(d[1]-b.y)<1);
 function imovelZona(z){
@@ -372,6 +390,124 @@ const matriculados=()=>Math.min(estudantes(),Math.round(BASE.educacao*.18)+conta
 const numVeiculos=()=>Math.min(160,Math.round(15+E.pop/90+(zonados('c')+zonados('i'))*3));
 const fluxo=()=>{const n=numVeiculos();return n<55?'Leve':n<100?'Moderado':'Intenso';};
 function informar(html){selecao=html;$('info').innerHTML=html;$('info').parentElement.scrollIntoView({block:'nearest'});}
+
+// ---------- pedidos dos moradores e conquistas ----------
+const OBRAS_DA_NEC={alimentos:['alimentos'],bens:['bens'],saude:['saude'],educacao:['educacao'],energia:['energia','solar','eolica'],agua:['agua'],seguranca:['delegacia'],bombeiros:['bombeiros'],lazer:['parque'],iluminacao:['poste']};
+const QUERO={alimentos:'um mercado ou uma fazenda',bens:'uma fábrica',saude:'um hospital',educacao:'uma escola',energia:'uma usina de energia',solar:'energia solar',eolica:'energia eólica',agua:'uma estação de água',delegacia:'uma delegacia',bombeiros:'um quartel de bombeiros',parque:'um parque',poste:'3 postes de luz'};
+const CONQ=[
+ ['c1','🧱','Primeira pedra','Construa a primeira obra.',()=>E.obras.length>=1,200],
+ ['c2','🤝','Vizinho prestativo','Atenda 1 pedido de morador.',()=>E.atendidos>=1,300],
+ ['c3','📣','Ouvidor da cidade','Atenda 10 pedidos de moradores.',()=>E.atendidos>=10,1000],
+ ['c4','❤️','Prefeito do povo','Atenda 25 pedidos de moradores.',()=>E.atendidos>=25,3000],
+ ['c5','🏘️','Vila crescendo','Chegue a 5.000 habitantes.',()=>E.pop>=5000,800],
+ ['c6','🌆','Cidade média','Chegue a 10.000 habitantes.',()=>E.pop>=10000,2000],
+ ['c7','🏙️','Metrópole','Chegue a 15.000 habitantes.',()=>E.pop>=15000,3000],
+ ['c8','💰','Cofre cheio','Junte R$ 50.000 em caixa.',()=>E.caixa>=50000,1500],
+ ['c9','🛡️','Cidade segura','Tenha delegacia, bombeiros e segurança acima de 90%.',()=>contar('delegacia')>=1&&contar('bombeiros')>=1&&nivel('seguranca')>=.9,1000],
+ ['c10','🌿','Prefeito Verde','Construa 3 parques e 2 fontes de energia limpa (solar ou eólica).',()=>contar('parque')>=3&&contar('solar')+contar('eolica')>=2,1200],
+ ['c11','🗺️','Turismo em alta','Marque 5 pontos turísticos no mapa.',()=>Object.keys(lugares).length>=5,1000],
+ ['c12','💡','Cidade iluminada','Construa 20 postes de luz.',()=>contar('poste')>=20,800],
+ ['c13','😀','Povo feliz','Chegue a 80 de bem-estar.',()=>E.bem>=80,1500],
+ ['c14','🚒','Herói do fogo','Apague 3 incêndios com os bombeiros.',()=>(E.stats.incendiosApagados||0)>=3,800],
+ ['c15','🏗️','Urbanista','Tenha 3 imóveis em cada zona (residencial, comercial e industrial).',()=>zonados('r')>=3&&zonados('c')>=3&&zonados('i')>=3,1200],
+ ['c16','📅','Dez anos de mandato','Chegue ao ano 10.',()=>E.mes>=108,1500],
+ ['c17','🏆','Tudo cumprido','Cumpra todas as metas.',()=>(E.feitas||[]).length>=METAS.length,5000]];
+const fila=[];let mostrando=false;
+function notificar(t){fila.push(t);if(!mostrando)proximoAviso();}
+function proximoAviso(){
+  const t=fila.shift();if(!t){mostrando=false;return;}
+  mostrando=true;$('toast').textContent=t;$('toast').classList.add('on');
+  setTimeout(()=>{$('toast').classList.remove('on');setTimeout(proximoAviso,300);},3500);
+}
+function gerarPedido(){
+  const ja=chave=>E.pedidos.some(p=>p.chave===chave),opcoes=[];
+  const baixos=Object.keys(NEC).map(k=>[k,nivel(k)]).filter(([,v])=>v<.9).sort((a,b)=>a[1]-b[1]).slice(0,3);
+  for(const[k]of baixos){
+    for(const t of OBRAS_DA_NEC[k]||[]){
+      const qtd=t==='poste'?3:1,chave='obra:'+t;
+      if(!ja(chave))opcoes.push({tipo:'obra',t,qtd,base:contar(t),chave,texto:`Prefeito, a cidade precisa de ${QUERO[t]}!`,premio:Math.max(300,Math.round(TIPOS[t].custo*qtd*.5/50)*50),prazo:10});
+    }
+    const cur=Math.round(nivel(k)*100),alvo=Math.min(100,Math.ceil((cur+15)/5)*5),chave='nivel:'+k;
+    if(!ja(chave))opcoes.push({tipo:'nivel',k,alvo,chave,texto:`${NEC[k]} está em ${cur}%. Podemos chegar a ${alvo}%?`,premio:600,prazo:12});
+  }
+  const livres=PONTOS.filter(p=>!lugares[p[0]]&&!ja('ponto:'+p[0]));
+  if(livres.length){const p=livres[Math.floor(Math.random()*livres.length)];opcoes.push({tipo:'ponto',id:p[0],chave:'ponto:'+p[0],texto:`Marque no mapa onde fica: ${p[1].replace(/^\S+\s/,'')}.`,premio:500,prazo:12});}
+  if(!ja('pop')){const alvo=Math.ceil(E.pop*1.15/100)*100;opcoes.push({tipo:'pop',alvo,chave:'pop',texto:`Queremos que a cidade chegue a ${alvo.toLocaleString('pt-BR')} habitantes.`,premio:800,prazo:14});}
+  const p=opcoes[Math.floor(Math.random()*opcoes.length)];if(!p)return;
+  p.nome=pessoa(Math.floor(Math.random()*9999));p.fim=E.mes+p.prazo;
+  E.pedidos.push(p);avisar(`🗣 ${p.nome} fez um pedido`);notificar(`🗣 Novo pedido de ${p.nome}`);
+}
+function progressoPedido(p){
+  if(p.tipo==='obra')return(contar(p.t)-p.base)/p.qtd;
+  if(p.tipo==='nivel')return nivel(p.k)*100/p.alvo;
+  if(p.tipo==='ponto')return lugares[p.id]?1:0;
+  return E.pop/p.alvo;
+}
+function checarPedidos(){
+  for(const p of [...E.pedidos]){
+    if(progressoPedido(p)>=1){
+      E.pedidos=E.pedidos.filter(q=>q!==p);E.caixa+=p.premio;E.bem=Math.min(100,E.bem+3);E.atendidos++;
+      avisar(`🤝 Pedido de ${p.nome} atendido (+R$ ${p.premio})`);notificar(`🤝 ${p.nome} agradece! +R$ ${p.premio}`);
+    }else if(E.mes>p.fim){
+      E.pedidos=E.pedidos.filter(q=>q!==p);E.bem=Math.max(0,E.bem-2);
+      avisar(`😞 ${p.nome} ficou sem resposta (-2 de bem-estar)`);
+    }
+  }
+}
+function checarConquistas(){
+  for(const[id,icone,nome,,teste,premio]of CONQ)if(!E.conquistas.includes(id)&&teste()){
+    E.conquistas.push(id);E.caixa+=premio;
+    avisar(`🏅 Conquista: ${nome} (+R$ ${premio})`);notificar(`${icone} Conquista: ${nome}! +R$ ${premio}`);
+  }
+}
+function painelExtra(){
+  $('tituloPedidos').textContent=`Pedidos dos moradores (${E.atendidos} atendidos)`;
+  $('pedidos').innerHTML=E.pedidos.map(p=>{
+    const v=Math.round(Math.max(0,Math.min(1,progressoPedido(p)))*100),r=Math.max(0,p.fim-E.mes);
+    return `<div class="pedido"><b>🗣 ${p.nome}:</b> “${p.texto}”<i><span style="width:${v}%"></span></i><small>Prazo: ${r} ${r===1?'mês':'meses'} · Recompensa: R$ ${p.premio}</small></div>`;
+  }).join('')||'<small>Nenhum pedido agora. Novos pedidos chegam com o tempo.</small>';
+  $('tituloConq').textContent=`Conquistas (${E.conquistas.length}/${CONQ.length})`;
+  $('conquistas').innerHTML=CONQ.map(([id,icone,nome,desc,,premio])=>{
+    const ok=E.conquistas.includes(id);
+    return `<div class="conq${ok?' ok':''}">${ok?icone:'🔒'} <b>${nome}</b><small>${desc}${ok?'':' Prêmio: R$ '+premio}</small></div>`;
+  }).join('');
+}
+
+// ---------- tutorial guiado ----------
+let tbase=0;
+const PASSOS=[
+ {t:'Bem-vindo, prefeito!',x:'Você cuida de uma cidade de verdade. Arraste o mapa para mover e use ＋ e － (ou a rolagem do mouse) para aproximar.'},
+ {t:'Os números da cidade',x:'Aqui ficam população, caixa e bem-estar. O caixa paga as obras. Se o bem-estar cair, a população para de crescer.',foco:'#numeros'},
+ {t:'As necessidades',x:'Cada barra é algo de que a cidade precisa. Vermelho é falta, amarelo é regular e verde é bom.',foco:'#barras'},
+ {t:'Construa uma fazenda',x:'Clique em "Mercado/Fazenda" e depois toque no mapa, perto das casas. Isso melhora os alimentos.',foco:'[data-t="alimentos"]',ao:()=>{tbase=contar('alimentos');},ok:()=>contar('alimentos')>tbase},
+ {t:'Construa uma moradia',x:'Clique em "Moradia" e toque no mapa. Sem vagas de moradia, a população não cresce.',foco:'[data-t="moradia"]',ao:()=>{tbase=contar('moradia');},ok:()=>contar('moradia')>tbase},
+ {t:'Equilibre o imposto',x:'Este controle define o imposto. Mais imposto rende mais caixa, mas reduz o bem-estar.',foco:'#imposto',bloco:true},
+ {t:'Conheça os moradores',x:'Agora toque numa casa ou numa pessoa no mapa para ver quem mora ali.',foco:'#info',bloco:true,ao:()=>{ferramenta=null;marcando=null;selecao='';painel();},ok:()=>selecao!==''},
+ {t:'Pedidos dos moradores',x:'Os moradores fazem pedidos. Atenda antes do prazo para ganhar dinheiro e bem-estar.',foco:'#pedidos',bloco:true,ao:()=>{if(!E.pedidos.length)gerarPedido();painel();}},
+ {t:'O tempo',x:'Um mês passa a cada 8 segundos em 1×. Use 2×, 8× ou 16× para acelerar, ou pause quando quiser.',foco:'#pausa',bloco:true},
+ {t:'Metas e conquistas',x:'Cada meta e cada conquista rendem dinheiro. As conquistas ficam numa lista logo abaixo das metas.',foco:'#tituloMetas',bloco:true},
+ {t:'Tudo pronto!',x:'Você já sabe o básico. Ao concluir, ganha R$ 500. Para rever, use "Rever tutorial" no menu inicial.'}];
+const emTutorial=()=>typeof E.tutorial==='number';
+function limparFoco(){for(const e of document.querySelectorAll('.foco'))e.classList.remove('foco');}
+function iniciarTutorial(){
+  if(!emTutorial()){$('tutCard').hidden=true;limparFoco();return;}
+  const p=PASSOS[E.tutorial];if(!p){fimTutorial(true);return;}
+  limparFoco();if(p.ao)p.ao();
+  $('tutCard').hidden=false;
+  $('tutPasso').textContent=`Tutorial ${E.tutorial+1} de ${PASSOS.length} · o tempo fica parado`;
+  $('tutTitulo').textContent=p.t;$('tutTexto').textContent=p.x;
+  $('tutProx').textContent=p.ok?'Pular este passo':E.tutorial===PASSOS.length-1?'Concluir':'Próximo';
+  if(p.foco){const e=document.querySelector(p.foco);if(e){const alvo=p.bloco?e.closest('section')||e:e;alvo.classList.add('foco');alvo.scrollIntoView({block:'center',behavior:'smooth'});}}
+}
+function proximoPasso(){E.tutorial++;salvar();iniciarTutorial();}
+function fimTutorial(completo){
+  limparFoco();$('tutCard').hidden=true;
+  if(completo){
+    E.tutorial='feito';
+    if(!E.tutPremio){E.tutPremio=true;E.caixa+=500;avisar('🎓 Tutorial concluído (+R$ 500)');notificar('🎓 Tutorial concluído! +R$ 500');}
+  }else E.tutorial='pulado';
+  salvar();painel();
+}
 
 function demolir(sx,sy){
   const toca=(p,h,r)=>{const q=alto(p,h);return Math.hypot(q.x-sx,q.y-sy)<Math.max(14,r*escala());};
@@ -445,7 +581,7 @@ function ocorrencias(dt){
   for(const f of incendios){
     f.resta-=dt;
     if(f.resta<=0){
-      if(f.salvo)avisar('🚒 Os bombeiros apagaram o incêndio.');
+      if(f.salvo){avisar('🚒 Os bombeiros apagaram o incêndio.');E.stats.incendiosApagados=(E.stats.incendiosApagados||0)+1;verificarMetas();}
       else{E.demolidos.push([f.x,f.y]);E.zimoveis=E.zimoveis.filter(z=>Math.hypot(z.x-f.x,z.y-f.y)>1);avisar('🏚 A casa foi destruída. Construa um quartel de bombeiros.');desenhar();}
       salvar();painel();
     }
@@ -810,7 +946,7 @@ function relogio(){
 }
 function quadro(t){
   const dt=Math.min(.05,(t-ultimo)/1000||0);ultimo=t;
-  if(pronto&&!pausado&&!menu){mover(carros,dt*Math.min(vel,4));mover(gente,dt*Math.min(vel,4));ocorrencias(dt*Math.min(vel,4));
+  if(pronto&&!pausado&&!menu){mover(carros,dt*Math.min(vel,4));mover(gente,dt*Math.min(vel,4));if(!emTutorial())ocorrencias(dt*Math.min(vel,4));
     // um dia dura 2 minutos em 1×
     hora=(hora+dt*Math.min(vel,8)*.2)%24;relogio();}
   pintar();requestAnimationFrame(quadro);
@@ -856,7 +992,7 @@ $('pontos').onclick=e=>{
 };
 let menu=true,pediu=false;
 $('jogar').onclick=()=>{
-  menu=false;$('capa').hidden=true;desenhar();
+  menu=false;$('capa').hidden=true;desenhar();iniciarTutorial();
   if(pronto&&!pediu&&PONTOS.some(p=>!lugares[p[0]])){pediu=true;buscarPontos();}
 };
 $('inicio').onclick=()=>{menu=true;$('capa').hidden=false;};
@@ -879,7 +1015,7 @@ let passo=0;
 mudarVel(1);relogio();
 requestAnimationFrame(quadro);
 // um mês dura 8 segundos em 1×
-setInterval(()=>{if(pronto&&!menu&&!pausado&&!document.hidden){passo+=.25*vel;while(passo>=8){passo-=8;mes();}}},250);
+setInterval(()=>{if(pronto&&!menu&&!pausado&&!emTutorial()&&!document.hidden){passo+=.25*vel;while(passo>=8){passo-=8;mes();}}},250);
 normalizar();painel();
 $('titulo').textContent=document.title=escolhida?`Prefeito de ${CIDADE}`:'Prefeito da Cidade';
 $('status').textContent='Escolha uma cidade';
@@ -922,6 +1058,13 @@ $('abrir').onchange=async e=>{
   try{usar(JSON.parse(await f.text()));alert('Mapa carregado.');}catch(x){alert('Esse arquivo não é um mapa válido.');}
   e.target.value='';
 };
+$('verTutorial').onclick=()=>{
+  if(!pronto||!mesma()){alert('Primeiro carregue o mapa da cidade escolhida.');return;}
+  E.tutorial=0;salvar();entrar();
+};
+$('tutProx').onclick=()=>{if(E.tutorial===PASSOS.length-1)fimTutorial(true);else proximoPasso();};
+$('tutPular').onclick=()=>fimTutorial(false);
+setInterval(()=>{if(emTutorial()&&pronto&&!menu){const p=PASSOS[E.tutorial];if(p&&p.ok&&p.ok()){notificar('✅ Muito bem!');proximoPasso();}}},400);
 sugerir();rotuloJogar();
 if(escolhida)carregar();
 
@@ -985,6 +1128,7 @@ async function ligarNuvem(){
 }
 addEventListener('visibilitychange',()=>{if(document.hidden&&relogioNuvem)enviar();});
 ligarNuvem();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(e=>console.warn(e)));
 </script>
 </body>
 </html>
